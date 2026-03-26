@@ -1,0 +1,16 @@
+{
+  "name": "virtual-gamepad-relay",
+  "version": "1.0.0",
+  "description": "Cloud relay server for Virtual Gamepad",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0"
+  }
+}

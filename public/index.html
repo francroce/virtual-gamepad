@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, touch-action=manipulation">
+<title>🎮 Virtual Gamepad</title>
+
+<!-- PWA -->
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#00e5ff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gamepad">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0a0a0f;
+    --bg-secondary: #12121a;
+    --bg-card: #1a1a28;
+    --accent: #00e5ff;
+    --accent-dim: #00e5ff33;
+    --accent-glow: #00e5ff66;
+    --success: #00ff88;
+    --text-primary: #e8e8f0;
+    --text-secondary: #8888aa;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height:100%; width:100%; overflow:hidden;
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--bg-primary); color: var(--text-primary);
+  }
+  .screen { display:none; width:100%; height:100%; position:absolute; top:0; left:0; }
+  .screen.active { display:flex; flex-direction:column; align-items:center; justify-content:center; }
+
+  /* ===================== NON-CONTROLLER SCREENS ===================== */
+  #landing { background: radial-gradient(ellipse at 50% 0%, #1a1a3e 0%, var(--bg-primary) 70%); }
+  .logo {
+    font-family:'Orbitron',sans-serif; font-size:clamp(2rem,6vw,3.5rem); font-weight:900;
+    text-align:center; margin-bottom:0.25em;
+    background:linear-gradient(135deg,var(--accent),#a855f7,var(--accent));
+    background-size:200% 200%; -webkit-background-clip:text; background-clip:text;
+    -webkit-text-fill-color:transparent; animation:gradShift 4s ease infinite;
+  }
+  @keyframes gradShift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+  .subtitle{color:var(--text-secondary);font-size:0.85rem;margin-bottom:2.5rem;text-align:center}
+  .btn-group{display:flex;flex-direction:column;gap:1rem;width:min(90%,360px)}
+  .btn{padding:1rem 2rem;border-radius:var(--radius);border:1px solid var(--accent-dim);background:var(--bg-card);color:var(--text-primary);font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;transition:all .2s;text-align:center;position:relative;overflow:hidden}
+  .btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--accent-dim),transparent);opacity:0;transition:opacity .3s}
+  .btn:hover::before,.btn:active::before{opacity:1}.btn:active{transform:scale(.97)}
+  .btn--accent{border-color:var(--accent);box-shadow:0 0 20px var(--accent-dim),inset 0 0 20px var(--accent-dim)}
+  .btn-label{font-size:.65rem;color:var(--text-secondary);margin-top:.25rem;font-family:'JetBrains Mono',monospace;font-weight:400}
+
+  #host-setup{background:radial-gradient(ellipse at 30% 20%,#0d1a2e 0%,var(--bg-primary) 60%);gap:1rem;padding:2rem}
+  .host-label{font-family:'Orbitron',sans-serif;font-size:.8rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.3em}
+  .controller-type-selector{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:1rem}
+  .type-btn{padding:.5rem 1rem;border-radius:8px;border:1px solid #ffffff15;background:var(--bg-secondary);color:var(--text-secondary);font-family:'JetBrains Mono',monospace;font-size:.75rem;cursor:pointer;transition:all .2s}
+  .type-btn.active{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+
+  #host-screen{background:radial-gradient(ellipse at 30% 20%,#0d1a2e 0%,var(--bg-primary) 60%);padding:2rem;gap:1.5rem}
+  .session-code-display{font-family:'Orbitron',sans-serif;font-size:clamp(3rem,10vw,6rem);font-weight:900;letter-spacing:.15em;color:var(--accent);text-shadow:0 0 40px var(--accent-glow),0 0 80px var(--accent-dim);text-align:center;animation:pulse 2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.7}}
+  .host-info{background:var(--bg-card);border-radius:var(--radius);padding:1.5rem;width:min(90%,500px);border:1px solid #ffffff10}
+  .connected-players{margin-top:1rem;display:flex;gap:.75rem;justify-content:center}
+  .player-dot{width:40px;height:40px;border-radius:50%;border:2px solid #ffffff15;display:flex;align-items:center;justify-content:center;font-family:'Orbitron',sans-serif;font-size:.75rem;color:var(--text-secondary);transition:all .3s}
+  .player-dot.connected{border-color:var(--success);color:var(--success);box-shadow:0 0 15px #00ff8833}
+  .input-monitor{margin-top:1.5rem;padding:1rem;background:var(--bg-secondary);border-radius:8px;font-size:.7rem;color:var(--text-secondary);min-height:80px;max-height:200px;overflow-y:auto;width:100%;font-family:'JetBrains Mono',monospace}
+
+  #join-screen{background:radial-gradient(ellipse at 70% 80%,#1a0d2e 0%,var(--bg-primary) 60%);gap:1.5rem;padding:2rem}
+  .code-input-group{display:flex;gap:.5rem;justify-content:center}
+  .code-digit{width:48px;height:64px;border-radius:8px;border:2px solid #ffffff20;background:var(--bg-card);color:var(--accent);font-family:'Orbitron',sans-serif;font-size:1.5rem;font-weight:700;text-align:center;outline:none;transition:border-color .2s;-webkit-appearance:none}
+  .code-digit:focus{border-color:var(--accent);box-shadow:0 0 15px var(--accent-dim)}
+
+  /* ==========================================================
+     CONTROLLER SCREEN
+     ========================================================== */
+  #controller-screen{background:var(--bg-primary);touch-action:none;user-select:none;-webkit-user-select:none}
+
+  .controller-hud{
+    position:absolute;top:2px;left:50%;transform:translateX(-50%);
+    display:flex;gap:.4rem;align-items:center;font-size:.5rem;z-index:20;opacity:.7;
+  }
+  .hud-badge{padding:1px 6px;border-radius:10px;background:var(--bg-card);border:1px solid #ffffff10;color:var(--text-secondary)}
+  .hud-badge.connected{border-color:var(--success);color:var(--success)}
+
+  /* --- TRIGGER EDGE STRIPS (narrow, on screen edges) --- */
+  .trigger-strip{
+    position:absolute; top:0; height:100%;
+    display:flex; flex-direction:column; z-index:15;
+    pointer-events:none;
+  }
+  .trigger-strip.left-strip{left:0; width:38px}
+  .trigger-strip.right-strip{right:0; width:38px}
+
+  .edge-trigger{
+    pointer-events:auto;
+    position:absolute; width:100%; height:22%;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Orbitron',sans-serif; font-weight:700;
+    font-size:.55rem; color:#ffffff30;
+    border:1px solid #ffffff08;
+    transition: all .08s; touch-action:none;
+    cursor:pointer; background:#ffffff05;
+  }
+  .edge-trigger.active{
+    background:var(--accent-dim); color:var(--accent);
+    border-color:var(--accent);
+  }
+  /* L2 top-left, L1 bottom-left (L2 = index finger top, L1 = index finger lower) */
+  .trigger-strip.left-strip .edge-trigger.t2{top:5%;left:0;border-radius:0 8px 8px 0}
+  .trigger-strip.left-strip .edge-trigger.t1{top:30%;left:0;border-radius:0 8px 8px 0}
+  /* R2 top-right, R1 bottom-right */
+  .trigger-strip.right-strip .edge-trigger.t2{top:5%;right:0;left:auto;border-radius:8px 0 0 8px}
+  .trigger-strip.right-strip .edge-trigger.t1{top:30%;right:0;left:auto;border-radius:8px 0 0 8px}
+
+  /* --- MAIN GAMEPAD AREA --- */
+  .gamepad-main{
+    width:100%;height:100%;
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    grid-template-rows:1fr auto;
+    padding:18px 42px 0 42px;
+  }
+
+  .col-left{grid-row:1;grid-column:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:4px}
+  .col-center{grid-row:1;grid-column:2;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:8px 6px;min-width:60px}
+  .col-right{grid-row:1;grid-column:3;display:flex;align-items:center;justify-content:center;gap:10px;padding:4px}
+
+  /* Left toggle — positioned below the control */
+  .left-toggle{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);display:flex;gap:2px;z-index:5}
+  .toggle-opt{padding:3px 8px;border-radius:6px;border:1px solid #ffffff15;background:var(--bg-secondary);color:var(--text-secondary);font-size:.45rem;font-family:'Orbitron',sans-serif;font-weight:600;cursor:pointer;transition:all .15s;touch-action:manipulation}
+  .toggle-opt.active{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+
+  .left-control-wrapper{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+  .left-control-wrapper .dpad-zone{display:none}
+  .left-control-wrapper .stick-zone{display:none}
+  .left-control-wrapper .dpad-zone.visible{display:block}
+  .left-control-wrapper .stick-zone.visible{display:block}
+
+  /* Center buttons */
+  .center-buttons-col{display:flex;flex-direction:column;gap:5px;align-items:center}
+  .center-btn{padding:6px 12px;border-radius:20px;border:1px solid #ffffff15;background:var(--bg-card);color:var(--text-secondary);font-size:.5rem;font-family:'Orbitron',sans-serif;font-weight:600;cursor:pointer;text-transform:uppercase;letter-spacing:.06em;touch-action:none;white-space:nowrap}
+  .center-btn.active{background:var(--accent-dim);color:var(--accent)}
+
+  /* Gyro toggle */
+  .gyro-toggle{
+    padding:4px 10px;border-radius:6px;
+    border:1px solid #ffffff15;background:var(--bg-secondary);
+    color:var(--text-secondary);font-size:.45rem;
+    font-family:'Orbitron',sans-serif;font-weight:600;
+    cursor:pointer;transition:all .15s;touch-action:manipulation;
+    white-space:nowrap;
+  }
+  .gyro-toggle.active{border-color:#a855f7;color:#a855f7;background:#a855f722}
+
+  /* D-PAD */
+  .dpad-zone{--sz:min(32vw,42vh,160px);width:var(--sz);height:var(--sz);position:relative;flex-shrink:0}
+  .dpad-btn{position:absolute;background:var(--bg-card);border:1px solid #ffffff22;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);font-size:clamp(.9rem,3vw,1.3rem);cursor:pointer;transition:background .06s;touch-action:none}
+  .dpad-btn.active{background:var(--accent-dim);color:var(--accent)}
+  .dpad-up{width:36%;height:36%;top:0;left:32%;border-radius:12px 12px 3px 3px}
+  .dpad-down{width:36%;height:36%;bottom:0;left:32%;border-radius:3px 3px 12px 12px}
+  .dpad-left{width:36%;height:36%;left:0;top:32%;border-radius:12px 3px 3px 12px}
+  .dpad-right{width:36%;height:36%;right:0;top:32%;border-radius:3px 12px 12px 3px}
+  .dpad-center{width:36%;height:36%;top:32%;left:32%;border-radius:4px;background:var(--bg-secondary);border:none}
+
+  /* Left stick */
+  .col-left .stick-zone{--sz:min(32vw,42vh,160px);width:var(--sz);height:var(--sz);border-radius:50%;background:radial-gradient(circle,#1e1e30 0%,var(--bg-secondary) 100%);border:2px solid #ffffff12;position:relative;touch-action:none;flex-shrink:0}
+
+  /* Right stick (bigger) */
+  .col-right .stick-zone{--sz:min(28vw,48vh,175px);width:var(--sz);height:var(--sz);border-radius:50%;background:radial-gradient(circle,#1e1e30 0%,var(--bg-secondary) 100%);border:2px solid #ffffff12;position:relative;touch-action:none;flex-shrink:0}
+
+  .stick-thumb{width:44%;height:44%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#555,#2a2a2a);border:2px solid #ffffff25;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 3px 10px #00000066;pointer-events:none}
+  .stick-thumb.active{border-color:var(--accent);box-shadow:0 0 14px var(--accent-dim)}
+
+  /* Gyro active indicator on right stick */
+  .col-right .stick-zone.gyro-active{border-color:#a855f744;box-shadow:0 0 20px #a855f722}
+
+  /* Action buttons (bigger) */
+  .action-buttons{--sz:min(30vw,48vh,175px);position:relative;width:var(--sz);height:var(--sz);flex-shrink:0}
+  .action-btn{--btn-d:calc(var(--sz) * .40);width:var(--btn-d);height:var(--btn-d);border-radius:50%;position:absolute;border:2.5px solid #ffffff30;background:var(--bg-card);display:flex;align-items:center;justify-content:center;font-family:'Orbitron',sans-serif;font-size:clamp(.75rem,2.5vw,1.1rem);font-weight:700;cursor:pointer;transition:all .06s;touch-action:none}
+  .action-btn.active{box-shadow:inset 0 0 14px currentColor;opacity:.85}
+  .btn-top{top:0;left:50%;transform:translateX(-50%)}
+  .btn-bottom{bottom:0;left:50%;transform:translateX(-50%)}
+  .btn-left{left:0;top:50%;transform:translateY(-50%)}
+  .btn-right{right:0;top:50%;transform:translateY(-50%)}
+
+  .ps4 .btn-top{color:#e74c98;border-color:#e74c9866}.ps4 .btn-right{color:#ff4444;border-color:#ff444466}.ps4 .btn-bottom{color:#5599ff;border-color:#5599ff66}.ps4 .btn-left{color:#aa77dd;border-color:#aa77dd66}
+  .xbox .btn-top{color:#f0c040;border-color:#f0c04066}.xbox .btn-right{color:#e04040;border-color:#e0404066}.xbox .btn-bottom{color:#40c040;border-color:#40c04066}.xbox .btn-left{color:#4080e0;border-color:#4080e066}
+  .switch .btn-top{color:#5599ff;border-color:#5599ff66}.switch .btn-right{color:#ff5555;border-color:#ff555566}.switch .btn-bottom{color:#ffcc44;border-color:#ffcc4466}.switch .btn-left{color:#55cc55;border-color:#55cc5566}
+
+  /* --- EDIT MODE (drag buttons) --- */
+  .edit-overlay{
+    display:none;position:fixed;inset:0;z-index:50;
+    background:#000000cc;
+  }
+  .edit-overlay.active{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:10px}
+  .edit-bar{
+    display:flex;gap:8px;align-items:center;margin-bottom:8px;z-index:51;
+  }
+  .edit-bar button{
+    padding:6px 14px;border-radius:8px;border:1px solid;
+    font-family:'Orbitron',sans-serif;font-size:.6rem;font-weight:600;cursor:pointer;
+  }
+  .edit-save{border-color:var(--success)!important;color:var(--success);background:#00ff8815}
+  .edit-reset{border-color:var(--text-secondary)!important;color:var(--text-secondary);background:transparent}
+  .edit-cancel{border-color:#ff336666!important;color:#ff3366;background:#ff336610}
+  .edit-hint{color:var(--text-secondary);font-size:.5rem;font-family:'JetBrains Mono',monospace}
+
+  .draggable-btn{
+    position:absolute;touch-action:none;z-index:52;
+    border:2px dashed var(--accent)!important;
+    cursor:grab;
+    animation:editPulse 1.5s ease-in-out infinite;
+  }
+  @keyframes editPulse{0%,100%{opacity:1}50%{opacity:.6}}
+
+  /* Misc */
+  .status-toast{position:fixed;bottom:2rem;left:50%;transform:translateX(-50%) translateY(100px);padding:.75rem 1.5rem;border-radius:var(--radius);background:var(--bg-card);border:1px solid var(--accent);color:var(--accent);font-size:.8rem;z-index:100;transition:transform .3s ease;pointer-events:none}
+  .status-toast.show{transform:translateX(-50%) translateY(0)}
+  .back-btn{position:absolute;top:1rem;left:1rem;background:none;border:1px solid #ffffff15;color:var(--text-secondary);padding:.5rem .75rem;border-radius:8px;font-size:.7rem;cursor:pointer;font-family:'JetBrains Mono',monospace;z-index:10}
+  .landscape-hint{display:none;position:fixed;inset:0;background:var(--bg-primary);z-index:1000;flex-direction:column;align-items:center;justify-content:center;gap:1rem;color:var(--text-secondary);font-size:.9rem}
+  .landscape-hint .icon{font-size:3rem;animation:rotate90 1.5s ease-in-out infinite}
+  @keyframes rotate90{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
+  @media(max-width:768px)and(orientation:portrait){.controller-active .landscape-hint{display:flex}.controller-active #controller-screen{display:none!important}}
+  @media(max-height:340px)and(orientation:landscape){
+    .dpad-zone{--sz:min(28vw,36vh,120px)}.col-left .stick-zone{--sz:min(28vw,36vh,120px)}
+    .col-right .stick-zone{--sz:min(24vw,42vh,140px)}.action-buttons{--sz:min(26vw,42vh,140px)}
+  }
+</style>
+</head>
+<body>
+
+<!-- LANDING -->
+<div id="landing" class="screen active">
+  <div class="logo">VIRTUAL GAMEPAD</div>
+  <div class="subtitle">Usá tu celular como control inalámbrico</div>
+  <div class="btn-group">
+    <button class="btn btn--accent" onclick="showScreen('host-setup')">🖥️ CREAR SESIÓN<div class="btn-label">Abrí esto en tu PC</div></button>
+    <button class="btn" onclick="showScreen('join-screen')">📱 UNIRSE CON CÓDIGO<div class="btn-label">Abrí esto en tu celular</div></button>
+  </div>
+</div>
+
+<!-- HOST SETUP -->
+<div id="host-setup" class="screen">
+  <button class="back-btn" onclick="showScreen('landing')">← Volver</button>
+  <div class="host-label">Seleccioná el tipo de control</div>
+  <div style="height:1rem"></div>
+  <div class="controller-type-selector" id="typeSelector">
+    <button class="type-btn active" data-type="ps4">🎮 PlayStation</button>
+    <button class="type-btn" data-type="xbox">🟢 Xbox</button>
+    <button class="type-btn" data-type="switch">🔴 Switch</button>
+    <button class="type-btn" data-type="generic">⚙️ Genérico</button>
+  </div>
+  <div style="height:2rem"></div>
+  <button class="btn btn--accent" onclick="createSession()" style="width:min(80%,300px)">⚡ GENERAR CÓDIGO</button>
+</div>
+
+<!-- HOST SCREEN -->
+<div id="host-screen" class="screen">
+  <button class="back-btn" onclick="leaveSession()">← Salir</button>
+  <div class="host-label">CÓDIGO DE SESIÓN</div>
+  <div class="session-code-display" id="sessionCode">------</div>
+  <div style="font-size:.75rem;color:var(--text-secondary)">Ingresá este código en tu celular</div>
+  <div class="host-info">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:.75rem;color:var(--text-secondary)">Jugadores conectados</span>
+      <div class="controller-type-selector" id="hostTypeSelector" style="margin:0"></div>
+    </div>
+    <div class="connected-players" id="playerDots">
+      <div class="player-dot" id="p1">P1</div><div class="player-dot" id="p2">P2</div>
+      <div class="player-dot" id="p3">P3</div><div class="player-dot" id="p4">P4</div>
+    </div>
+    <div class="input-monitor" id="inputMonitor"><div style="color:#ffffff30">Esperando input...</div></div>
+  </div>
+</div>
+
+<!-- JOIN SCREEN -->
+<div id="join-screen" class="screen">
+  <button class="back-btn" onclick="showScreen('landing')">← Volver</button>
+  <div class="host-label">INGRESÁ EL CÓDIGO</div>
+  <div style="height:1rem"></div>
+  <div class="code-input-group" id="codeInputs">
+    <input class="code-digit" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+    <input class="code-digit" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+    <input class="code-digit" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+    <input class="code-digit" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+    <input class="code-digit" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+    <input class="code-digit" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+  </div>
+  <div style="height:1.5rem"></div>
+  <button class="btn btn--accent" onclick="joinSession()" style="width:min(80%,280px)">🔗 CONECTAR</button>
+</div>
+
+<!-- CONTROLLER SCREEN -->
+<div id="controller-screen" class="screen">
+  <div class="controller-hud">
+    <div class="hud-badge connected" id="connBadge">● ON</div>
+    <div class="hud-badge" id="typeBadge">PS4</div>
+    <div class="hud-badge" id="playerBadge">P1</div>
+    <button class="gyro-toggle" id="gyroBtn" onclick="toggleGyro()">GYRO</button>
+    <button class="toggle-opt" onclick="openEditMode()" style="font-size:.45rem">✎ EDIT</button>
+  </div>
+
+  <!-- TRIGGER EDGE STRIPS (L2 top, L1 bottom / R2 top, R1 bottom) -->
+  <div class="trigger-strip left-strip">
+    <div class="edge-trigger t2" data-btn="L2">L2</div>
+    <div class="edge-trigger t1" data-btn="L1">L1</div>
+  </div>
+  <div class="trigger-strip right-strip">
+    <div class="edge-trigger t2" data-btn="R2">R2</div>
+    <div class="edge-trigger t1" data-btn="R1">R1</div>
+  </div>
+
+  <div class="gamepad-main" id="gamepadContainer">
+    <!-- LEFT -->
+    <div class="col-left">
+      <div class="left-toggle">
+        <button class="toggle-opt active" data-mode="dpad" onclick="setLeftMode('dpad')">D-PAD</button>
+        <button class="toggle-opt" data-mode="stick" onclick="setLeftMode('stick')">STICK</button>
+      </div>
+      <div class="left-control-wrapper" id="leftWrapper">
+        <div class="dpad-zone visible" id="dpad">
+          <div class="dpad-btn dpad-up" data-btn="up">▲</div>
+          <div class="dpad-btn dpad-down" data-btn="down">▼</div>
+          <div class="dpad-btn dpad-left" data-btn="left">◀</div>
+          <div class="dpad-btn dpad-right" data-btn="right">▶</div>
+          <div class="dpad-center"></div>
+        </div>
+        <div class="stick-zone" id="leftStick">
+          <div class="stick-thumb" id="leftThumb"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER -->
+    <div class="col-center">
+      <div></div>
+      <div class="center-buttons-col">
+        <button class="center-btn" data-btn="select">SHARE</button>
+        <button class="center-btn" data-btn="home">PS</button>
+        <button class="center-btn" data-btn="start">OPTIONS</button>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="col-right">
+      <div class="stick-zone" id="rightStick">
+        <div class="stick-thumb" id="rightThumb"></div>
+      </div>
+      <div class="action-buttons" id="actionBtns">
+        <button class="action-btn btn-top" data-btn="top">△</button>
+        <button class="action-btn btn-right" data-btn="right-action">○</button>
+        <button class="action-btn btn-bottom" data-btn="bottom">✕</button>
+        <button class="action-btn btn-left" data-btn="left-action">□</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT MODE OVERLAY -->
+<div class="edit-overlay" id="editOverlay">
+  <div class="edit-bar">
+    <span class="edit-hint">Arrastrá los botones para reposicionarlos</span>
+    <button class="edit-save" onclick="saveLayout()">✓ GUARDAR</button>
+    <button class="edit-reset" onclick="resetLayout()">↺ RESET</button>
+    <button class="edit-cancel" onclick="closeEditMode()">✕ CANCELAR</button>
+  </div>
+</div>
+
+<div class="landscape-hint" id="landscapeHint"><div class="icon">📱</div><div>Rotá tu teléfono a modo horizontal</div></div>
+<div class="status-toast" id="toast"></div>
+
+<script>
+let ws=null,currentScreen='landing',controllerType='ps4',sessionCode='',playerIndex=0,inputLog=[];
+let leftMode='dpad',gyroEnabled=false,gyroCalibration=null;
+let editMode=false,dragTarget=null,dragOffset={x:0,y:0};
+let savedLayout=null;
+
+// ============================================
+// LEFT MODE TOGGLE
+// ============================================
+function setLeftMode(mode){
+  leftMode=mode;
+  document.querySelectorAll('.col-left .toggle-opt').forEach(b=>b.classList.remove('active'));
+  document.querySelector(`.col-left .toggle-opt[data-mode="${mode}"]`).classList.add('active');
+  const w=document.getElementById('leftWrapper');
+  const d=w.querySelector('.dpad-zone'),s=w.querySelector('.stick-zone');
+  if(mode==='dpad'){d.classList.add('visible');s.classList.remove('visible')}
+  else{d.classList.remove('visible');s.classList.add('visible')}
+}
+
+// ============================================
+// GYROSCOPE
+// ============================================
+function toggleGyro(){
+  gyroEnabled=!gyroEnabled;
+  const btn=document.getElementById('gyroBtn');
+  const rs=document.getElementById('rightStick');
+  if(gyroEnabled){
+    btn.classList.add('active');rs.classList.add('gyro-active');
+    gyroCalibration=null;
+    if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+      DeviceOrientationEvent.requestPermission().then(r=>{
+        if(r==='granted')startGyro();
+        else{gyroEnabled=false;btn.classList.remove('active');rs.classList.remove('gyro-active');toast('Permiso de giroscopio denegado');}
+      });
+    }else{startGyro()}
+  }else{
+    btn.classList.remove('active');rs.classList.remove('gyro-active');
+    window.removeEventListener('deviceorientation',handleGyro);
+    send({type:'input',data:{control:'right_stick',x:0,y:0}});
+  }
+}
+
+function startGyro(){
+  window.addEventListener('deviceorientation',handleGyro);
+  toast('🌀 Gyro activado — Mantené quieto para calibrar');
+}
+
+function handleGyro(e){
+  if(!gyroEnabled)return;
+  const beta=e.beta||0;  // front-back tilt (-180 to 180)
+  const gamma=e.gamma||0; // left-right tilt (-90 to 90)
+
+  // Calibrate on first reading
+  if(!gyroCalibration){gyroCalibration={beta,gamma};return}
+
+  // Calculate offset from calibration point
+  let dx=(gamma-gyroCalibration.gamma)/40; // sensitivity
+  let dy=(beta-gyroCalibration.beta)/40;
+
+  // Clamp to -1..1
+  dx=Math.max(-1,Math.min(1,dx));
+  dy=Math.max(-1,Math.min(1,dy));
+
+  // Update right stick visual
+  const thumb=document.getElementById('rightThumb');
+  const zone=document.getElementById('rightStick');
+  const rect=zone.getBoundingClientRect();
+  const maxR=rect.width/2-(rect.width*0.22);
+  thumb.style.transform=`translate(calc(-50% + ${dx*maxR}px), calc(-50% + ${dy*maxR}px))`;
+  thumb.classList.add('active');
+
+  send({type:'input',data:{control:'right_stick',x:+dx.toFixed(3),y:+dy.toFixed(3)}});
+}
+
+// ============================================
+// EDIT MODE (drag buttons)
+// ============================================
+function openEditMode(){
+  editMode=true;
+  document.getElementById('editOverlay').classList.add('active');
+  // Clone draggable elements into overlay
+  const overlay=document.getElementById('editOverlay');
+  const elements=document.querySelectorAll('.action-btn, .center-btn');
+  elements.forEach(el=>{
+    const rect=el.getBoundingClientRect();
+    const clone=el.cloneNode(true);
+    clone.className=el.className+' draggable-btn';
+    clone.style.left=rect.left+'px';
+    clone.style.top=rect.top+'px';
+    clone.style.width=rect.width+'px';
+    clone.style.height=rect.height+'px';
+    clone.style.position='absolute';
+    clone.dataset.origId=el.dataset.btn;
+    clone.dataset.origLeft=rect.left;
+    clone.dataset.origTop=rect.top;
+    overlay.appendChild(clone);
+    setupDrag(clone);
+  });
+}
+
+function setupDrag(el){
+  let tid=null;
+  el.addEventListener('touchstart',(e)=>{
+    e.preventDefault();e.stopPropagation();
+    const t=e.touches[0];tid=t.identifier;
+    dragTarget=el;
+    dragOffset.x=t.clientX-el.offsetLeft;
+    dragOffset.y=t.clientY-el.offsetTop;
+  },{passive:false});
+  el.addEventListener('touchmove',(e)=>{
+    e.preventDefault();
+    for(const t of e.changedTouches){
+      if(t.identifier===tid&&dragTarget===el){
+        el.style.left=(t.clientX-dragOffset.x)+'px';
+        el.style.top=(t.clientY-dragOffset.y)+'px';
+      }
+    }
+  },{passive:false});
+  el.addEventListener('touchend',()=>{tid=null;dragTarget=null});
+
+  // Mouse fallback
+  el.addEventListener('mousedown',(e)=>{
+    dragTarget=el;dragOffset.x=e.clientX-el.offsetLeft;dragOffset.y=e.clientY-el.offsetTop;
+  });
+}
+document.addEventListener('mousemove',(e)=>{
+  if(dragTarget&&editMode){
+    dragTarget.style.left=(e.clientX-dragOffset.x)+'px';
+    dragTarget.style.top=(e.clientY-dragOffset.y)+'px';
+  }
+});
+document.addEventListener('mouseup',()=>{dragTarget=null});
+
+function saveLayout(){
+  // Save positions of dragged elements
+  const overlay=document.getElementById('editOverlay');
+  const draggables=overlay.querySelectorAll('.draggable-btn');
+  const positions={};
+  draggables.forEach(d=>{
+    positions[d.dataset.origId]={
+      left:parseInt(d.style.left),
+      top:parseInt(d.style.top),
+      origLeft:parseFloat(d.dataset.origLeft),
+      origTop:parseFloat(d.dataset.origTop)
+    };
+  });
+
+  // Apply offset to real buttons
+  Object.keys(positions).forEach(id=>{
+    const p=positions[id];
+    const offsetX=p.left-p.origLeft;
+    const offsetY=p.top-p.origTop;
+    const real=document.querySelector(`[data-btn="${id}"]`);
+    if(real&&!real.classList.contains('draggable-btn')){
+      const current=real.style.transform||'';
+      real.style.position='relative';
+      real.style.left=offsetX+'px';
+      real.style.top=offsetY+'px';
+    }
+  });
+
+  savedLayout=positions;
+  try{localStorage.setItem('gamepadLayout',JSON.stringify(positions))}catch(e){}
+  closeEditMode();
+  toast('✓ Layout guardado');
+}
+
+function resetLayout(){
+  document.querySelectorAll('.action-btn, .center-btn').forEach(el=>{
+    el.style.position='';el.style.left='';el.style.top='';
+  });
+  savedLayout=null;
+  try{localStorage.removeItem('gamepadLayout')}catch(e){}
+  closeEditMode();
+  toast('↺ Layout reseteado');
+}
+
+function closeEditMode(){
+  editMode=false;
+  const overlay=document.getElementById('editOverlay');
+  overlay.classList.remove('active');
+  overlay.querySelectorAll('.draggable-btn').forEach(d=>d.remove());
+}
+
+function loadSavedLayout(){
+  try{
+    const data=localStorage.getItem('gamepadLayout');
+    if(data){
+      const positions=JSON.parse(data);
+      Object.keys(positions).forEach(id=>{
+        const p=positions[id];
+        const offsetX=p.left-p.origLeft;
+        const offsetY=p.top-p.origTop;
+        const real=document.querySelector(`[data-btn="${id}"]`);
+        if(real){real.style.position='relative';real.style.left=offsetX+'px';real.style.top=offsetY+'px'}
+      });
+      savedLayout=positions;
+    }
+  }catch(e){}
+}
+
+// ============================================
+// SCREENS
+// ============================================
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  currentScreen=id;
+  if(id==='controller-screen'){document.body.classList.add('controller-active');loadSavedLayout()}
+  else document.body.classList.remove('controller-active');
+  if(id==='join-screen')setTimeout(()=>document.querySelector('.code-digit').focus(),100);
+}
+function toast(msg,dur=2500){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),dur)}
+
+// ============================================
+// WEBSOCKET — connects to relay server
+// ============================================
+// Auto-detect: if running from relay server, connect to same host
+// Otherwise falls back to location.host (local dev)
+const RELAY_URL = (()=>{
+  const p = location.protocol==='https:'?'wss:':'ws:';
+  return `${p}//${location.host}`;
+})();
+
+function connectWS(){
+  return new Promise((res,rej)=>{
+    ws=new WebSocket(RELAY_URL);
+    ws.onopen=()=>res();ws.onerror=e=>rej(e);
+    ws.onmessage=e=>handleMessage(JSON.parse(e.data));
+    ws.onclose=()=>{
+      toast('⚠️ Conexión perdida');
+      const b=document.getElementById('connBadge');
+      if(b){b.textContent='○ OFF';b.classList.remove('connected')}
+      // Auto-reconnect for controllers
+      if(currentScreen==='controller-screen'){
+        setTimeout(()=>{
+          toast('🔄 Reconectando...');
+          connectWS().then(()=>{
+            send({type:'join_session',code:sessionCode});
+          }).catch(()=>toast('❌ No se pudo reconectar'));
+        },3000);
+      }
+    };
+  });
+}
+function send(obj){if(ws&&ws.readyState===1)ws.send(JSON.stringify(obj))}
+
+function handleMessage(msg){
+  switch(msg.type){
+    case'session_created':sessionCode=msg.code;document.getElementById('sessionCode').textContent=msg.code;showScreen('host-screen');setupHostTypeSelector();break;
+    case'joined':controllerType=msg.controllerType;playerIndex=msg.playerIndex;document.getElementById('typeBadge').textContent=msg.controllerType.toUpperCase();document.getElementById('playerBadge').textContent=`P${msg.playerIndex}`;applyControllerTheme(msg.controllerType);showScreen('controller-screen');toast(`🎮 P${msg.playerIndex}`);break;
+    case'controller_connected':document.getElementById(`p${msg.playerIndex}`).classList.add('connected');logInput(`🎮 P${msg.playerIndex} conectado`);break;
+    case'controller_disconnected':document.getElementById(`p${msg.playerIndex}`).classList.remove('connected');logInput(`❌ P${msg.playerIndex} desconectado`);break;
+    case'controller_changed':controllerType=msg.controllerType;document.getElementById('typeBadge').textContent=msg.controllerType.toUpperCase();applyControllerTheme(msg.controllerType);toast(msg.controllerType.toUpperCase());break;
+    case'input':logInput(`P${msg.playerIndex}: ${JSON.stringify(msg.data)}`);break;
+    case'session_closed':toast('❌ Sesión cerrada');showScreen('landing');break;
+    case'error':toast(`❌ ${msg.message}`);break;
+  }
+}
+
+// ============================================
+// HOST
+// ============================================
+async function createSession(){try{await connectWS();send({type:'create_session',controllerType})}catch{toast('❌ No se pudo conectar')}}
+function leaveSession(){if(ws)ws.close();showScreen('landing')}
+function setupHostTypeSelector(){
+  const c=document.getElementById('hostTypeSelector');c.innerHTML='';
+  ['ps4','xbox','switch','generic'].forEach(t=>{
+    const b=document.createElement('button');b.className=`type-btn ${t===controllerType?'active':''}`;
+    b.textContent=t.toUpperCase();b.style.fontSize='.6rem';b.style.padding='.3rem .6rem';
+    b.onclick=()=>{controllerType=t;c.querySelectorAll('.type-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');send({type:'change_controller',controllerType:t})};
+    c.appendChild(b);
+  });
+}
+function logInput(text){const m=document.getElementById('inputMonitor');if(!m)return;const time=new Date().toLocaleTimeString('es-AR',{hour12:false});inputLog.push(`[${time}] ${text}`);if(inputLog.length>50)inputLog.shift();m.innerHTML=inputLog.map(l=>`<div>${l}</div>`).join('');m.scrollTop=m.scrollHeight}
+
+// ============================================
+// JOIN
+// ============================================
+document.querySelectorAll('.code-digit').forEach((input,i,inputs)=>{
+  input.addEventListener('input',()=>{if(input.value&&i<inputs.length-1)inputs[i+1].focus()});
+  input.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!input.value&&i>0)inputs[i-1].focus()});
+});
+async function joinSession(){
+  const d=[...document.querySelectorAll('.code-digit')].map(d=>d.value).join('');
+  if(d.length!==6){toast('Ingresá los 6 dígitos');return}
+  try{await connectWS();send({type:'join_session',code:d})}catch{toast('❌ No se pudo conectar')}
+}
+
+// ============================================
+// THEME
+// ============================================
+const BUTTON_LABELS={
+  ps4:{top:'△',right:'○',bottom:'✕',left:'□',select:'SHARE',start:'OPTIONS',home:'PS'},
+  xbox:{top:'Y',right:'B',bottom:'A',left:'X',select:'VIEW',start:'MENU',home:'XBOX'},
+  switch:{top:'X',right:'A',bottom:'B',left:'Y',select:'−',start:'+',home:'HOME'},
+  generic:{top:'1',right:'2',bottom:'3',left:'4',select:'SEL',start:'START',home:'HOME'},
+};
+function applyControllerTheme(type){
+  const l=BUTTON_LABELS[type]||BUTTON_LABELS.generic;
+  const c=document.getElementById('gamepadContainer');
+  c.classList.remove('ps4','xbox','switch','generic');c.classList.add(type);
+  document.querySelector('.btn-top').textContent=l.top;
+  document.querySelector('.btn-right').textContent=l.right;
+  document.querySelector('.btn-bottom').textContent=l.bottom;
+  document.querySelector('.btn-left').textContent=l.left;
+  const cb=document.querySelectorAll('.center-btn');
+  cb[0].textContent=l.select;cb[1].textContent=l.home;cb[2].textContent=l.start;
+}
+document.querySelectorAll('#typeSelector .type-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#typeSelector .type-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');controllerType=btn.dataset.type;
+  });
+});
+
+// ============================================
+// ANALOG STICKS
+// ============================================
+function setupStick(zoneId,thumbId,stickName){
+  const zone=document.getElementById(zoneId),thumb=document.getElementById(thumbId);
+  let active=false,touchId=null;
+  function getPos(cx,cy){
+    const r=zone.getBoundingClientRect(),mx=r.left+r.width/2,my=r.top+r.height/2;
+    const maxR=r.width/2-(r.width*.22);let dx=cx-mx,dy=cy-my;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist>maxR){dx=dx/dist*maxR;dy=dy/dist*maxR}
+    return{dx,dy,nx:+(dx/maxR).toFixed(3),ny:+(dy/maxR).toFixed(3)};
+  }
+  function update(cx,cy){
+    if(gyroEnabled&&stickName==='right_stick')return; // gyro controls right stick
+    const{dx,dy,nx,ny}=getPos(cx,cy);
+    thumb.style.transform=`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    send({type:'input',data:{control:stickName,x:nx,y:ny}});
+  }
+  function reset(){
+    if(gyroEnabled&&stickName==='right_stick')return;
+    thumb.style.transform='translate(-50%,-50%)';thumb.classList.remove('active');
+    send({type:'input',data:{control:stickName,x:0,y:0}});
+  }
+  zone.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0];touchId=t.identifier;active=true;thumb.classList.add('active');update(t.clientX,t.clientY)},{passive:false});
+  zone.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches){if(t.identifier===touchId){update(t.clientX,t.clientY);break}}},{passive:false});
+  zone.addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier===touchId){active=false;touchId=null;reset();break}}});
+  zone.addEventListener('mousedown',e=>{active=true;thumb.classList.add('active');update(e.clientX,e.clientY)});
+  window.addEventListener('mousemove',e=>{if(active)update(e.clientX,e.clientY)});
+  window.addEventListener('mouseup',()=>{if(active){active=false;reset()}});
+}
+setupStick('leftStick','leftThumb','left_stick');
+setupStick('rightStick','rightThumb','right_stick');
+
+// ============================================
+// BUTTONS
+// ============================================
+function setupButtons(selector,controlName){
+  document.querySelectorAll(selector).forEach(btn=>{
+    const name=btn.dataset.btn;if(!name)return;
+    function press(){btn.classList.add('active');send({type:'input',data:{control:controlName,button:name,state:1}});if(navigator.vibrate)navigator.vibrate(20)}
+    function release(){btn.classList.remove('active');send({type:'input',data:{control:controlName,button:name,state:0}})}
+    btn.addEventListener('touchstart',e=>{e.preventDefault();press()},{passive:false});
+    btn.addEventListener('touchend',e=>{e.preventDefault();release()},{passive:false});
+    btn.addEventListener('touchcancel',e=>{e.preventDefault();release()},{passive:false});
+    btn.addEventListener('mousedown',press);btn.addEventListener('mouseup',release);btn.addEventListener('mouseleave',release);
+  });
+}
+setupButtons('.dpad-btn','dpad');
+setupButtons('.action-btn','button');
+setupButtons('.edge-trigger','trigger');
+setupButtons('.center-btn','system');
+
+// ============================================
+// PREVENT ZOOM/SCROLL
+// ============================================
+document.addEventListener('touchmove',e=>{if(currentScreen==='controller-screen'&&!editMode)e.preventDefault()},{passive:false});
+let lastTouchEnd=0;
+document.addEventListener('touchend',e=>{const now=Date.now();if(now-lastTouchEnd<=300)e.preventDefault();lastTouchEnd=now},{passive:false});
+
+applyControllerTheme('ps4');
+
+// ============================================
+// PWA: Service Worker + Install Prompt
+// ============================================
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js').then(()=>{
+    console.log('SW registered');
+  }).catch(e=>console.log('SW failed:',e));
+}
+
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',(e)=>{
+  e.preventDefault();
+  deferredPrompt=e;
+  // Show install banner on landing screen
+  showInstallBanner();
+});
+
+function showInstallBanner(){
+  // Only show on landing screen and if not already installed
+  if(window.matchMedia('(display-mode: standalone)').matches)return;
+  const banner=document.createElement('div');
+  banner.id='installBanner';
+  banner.style.cssText='position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--bg-card);border:1px solid var(--accent);border-radius:12px;padding:10px 16px;display:flex;align-items:center;gap:12px;z-index:200;font-size:.75rem;max-width:90%;';
+  banner.innerHTML=`
+    <span style="color:var(--text-primary)">📲 Instalá la app para acceso rápido</span>
+    <button onclick="installPWA()" style="padding:6px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent-dim);color:var(--accent);font-family:Orbitron,sans-serif;font-size:.6rem;font-weight:700;cursor:pointer;white-space:nowrap">INSTALAR</button>
+    <button onclick="this.parentElement.remove()" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:1rem;padding:0 4px">✕</button>
+  `;
+  document.body.appendChild(banner);
+}
+
+async function installPWA(){
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  const result=await deferredPrompt.userChoice;
+  if(result.outcome==='accepted'){toast('✓ App instalada');document.getElementById('installBanner')?.remove()}
+  deferredPrompt=null;
+}
+
+// Lock screen orientation to landscape when in controller mode
+if(screen.orientation&&screen.orientation.lock){
+  document.addEventListener('visibilitychange',()=>{
+    if(currentScreen==='controller-screen'&&document.visibilityState==='visible'){
+      screen.orientation.lock('landscape').catch(()=>{});
+    }
+  });
+}
+</script>
+</body>
+</html>
